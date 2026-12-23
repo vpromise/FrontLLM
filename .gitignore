@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.DS_Store
+.venv*/
+*.wav
+*.mp4
+*.log
+film/frames/
+film/out/
+logs/

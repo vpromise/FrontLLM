@@ -1,0 +1,223 @@
+1
+00:00:01,400 --> 00:00:04,120
+Welcome to Frontier LLMs, Dissected.
+
+2
+00:00:04,140 --> 00:00:08,270
+This is episode thirteen: asynchronous R L for long-horizon agents.
+
+3
+00:00:08,820 --> 00:00:13,000
+When reinforcement learning trains an agent, every batch of tasks has a few
+
+4
+00:00:13,020 --> 00:00:18,130
+trajectories that run much longer: writing code, running tests, reading a long document.
+
+5
+00:00:18,480 --> 00:00:22,100
+In our simulation, two hundred fifty six trajectories have a median
+
+6
+00:00:22,120 --> 00:00:26,390
+duration under one second, and the slowest one is thirty times the median.
+
+7
+00:00:26,840 --> 00:00:29,660
+Synchronous training has to wait for the slowest trajectory
+
+8
+00:00:29,680 --> 00:00:33,170
+in the batch to finish before it can take one update step.
+
+9
+00:00:33,520 --> 00:00:36,320
+In the simulation, by the time it finishes,
+
+10
+00:00:36,340 --> 00:00:39,950
+the G P U has spent an average of ninety four percent of its time idle.
+
+11
+00:00:40,400 --> 00:00:42,880
+The fix is to decouple training from generation,
+
+12
+00:00:42,900 --> 00:00:45,610
+and run them as two asynchronous things.
+
+13
+00:00:45,960 --> 00:00:49,300
+The generation side keeps streaming out finished trajectories.
+
+14
+00:00:49,320 --> 00:00:52,980
+Once a fraction of them is done, a training step fires right away,
+
+15
+00:00:53,000 --> 00:00:55,660
+and the unfinished ones wait for the next round.
+
+16
+00:00:55,680 --> 00:00:57,690
+This is called a partial rollout.
+
+17
+00:00:58,140 --> 00:01:00,570
+Kimi writes this fraction as lambda.
+
+18
+00:01:00,920 --> 00:01:04,880
+In the simulation, dropping lambda to one quarter makes steady-state
+
+19
+00:01:04,900 --> 00:01:07,510
+throughput more than seven times faster than synchronous.
+
+20
+00:01:07,960 --> 00:01:10,460
+But the cost is that a trajectory cut off before
+
+21
+00:01:10,480 --> 00:01:12,790
+finishing can take several rounds to wind up.
+
+22
+00:01:13,140 --> 00:01:15,880
+The parameters update every few steps.
+
+23
+00:01:15,900 --> 00:01:19,740
+A trajectory spanning several rounds has its early tokens generated
+
+24
+00:01:19,760 --> 00:01:23,270
+under an old version, and its later tokens under a new one.
+
+25
+00:01:23,720 --> 00:01:26,920
+The same trajectory mixes different policy versions.
+
+26
+00:01:26,940 --> 00:01:28,710
+This is what it means to be stale.
+
+27
+00:01:29,160 --> 00:01:31,960
+Staleness means the probability used to compute the
+
+28
+00:01:31,980 --> 00:01:35,160
+gradient no longer matches what the current parameters give.
+
+29
+00:01:35,180 --> 00:01:38,170
+That ratio is called the importance sampling ratio.
+
+30
+00:01:38,720 --> 00:01:41,480
+We simulate one real policy that is actually learning,
+
+31
+00:01:41,500 --> 00:01:44,890
+and see how far this ratio drifts after a given lag.
+
+32
+00:01:45,340 --> 00:01:47,780
+At a lag of one step it barely drifts.
+
+33
+00:01:47,800 --> 00:01:52,200
+At sixty steps, the standard deviation grows more than forty times over,
+
+34
+00:01:52,220 --> 00:01:54,470
+and fifteen percent gets clipped away.
+
+35
+00:01:55,020 --> 00:01:57,360
+Once the version gap grows large,
+
+36
+00:01:57,380 --> 00:02:00,030
+the amount of data you have to throw away grows with it.
+
+37
+00:02:00,480 --> 00:02:04,840
+GLM 5's approach: if the ratio falls outside a range,
+
+38
+00:02:04,860 --> 00:02:08,390
+the whole token is masked out and does not contribute to the gradient.
+
+39
+00:02:08,840 --> 00:02:12,480
+DeepSeek V4.1 Flash sets a hard threshold on the lag,
+
+40
+00:02:12,500 --> 00:02:16,050
+and discards the sample entirely once it is exceeded.
+
+41
+00:02:16,500 --> 00:02:19,420
+Kimi K3 regularizes at the token level,
+
+42
+00:02:19,440 --> 00:02:22,490
+so the algorithm can tolerate extremely stale data.
+
+43
+00:02:22,940 --> 00:02:26,090
+The looser the threshold, the higher the throughput,
+
+44
+00:02:26,340 --> 00:02:28,160
+but the more data gets thrown away.
+
+45
+00:02:28,180 --> 00:02:30,950
+It's an engineering trade-off, not a free lunch.
+
+46
+00:02:31,400 --> 00:02:35,820
+There is also prediction: MiniMax M4 forecasts which trajectory will
+
+47
+00:02:35,840 --> 00:02:39,970
+straggle into the long tail, and routes it early to a low-latency fast engine.
+
+48
+00:02:40,420 --> 00:02:41,750
+Remember three things.
+
+49
+00:02:42,100 --> 00:02:45,150
+Synchronous training gets dragged down by the slowest trajectory.
+
+50
+00:02:45,500 --> 00:02:48,190
+Partial rollouts don't wait for everything to finish,
+
+51
+00:02:48,220 --> 00:02:51,490
+but a trajectory can then span versions and go stale.
+
+52
+00:02:51,840 --> 00:02:55,500
+Staleness gets clipped by range, or discarded by version
+
+53
+00:02:55,520 --> 00:02:58,710
+gap — a trade-off asynchronous training cannot avoid.
+
+54
+00:02:59,160 --> 00:03:02,880
+Here is an exercise: tighten the clipping range by half.
+
+55
+00:03:02,900 --> 00:03:04,880
+How much more data gets thrown away?
+
+56
+00:03:04,900 --> 00:03:07,300
+And what if the budget were set by time instead?

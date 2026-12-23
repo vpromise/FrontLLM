@@ -1,0 +1,247 @@
+1
+00:00:01,400 --> 00:00:04,300
+Welcome to Frontier LLMs, Dissected.
+
+2
+00:00:04,320 --> 00:00:07,210
+This is episode zero: The Bottleneck Moved.
+
+3
+00:00:07,760 --> 00:00:11,060
+Suppose a coding agent has been working for a few hours.
+
+4
+00:00:11,080 --> 00:00:13,730
+Its context quickly grows to one million tokens.
+
+5
+00:00:14,180 --> 00:00:18,580
+To remember them, the model must store a KV cache entry for every token.
+
+6
+00:00:18,600 --> 00:00:20,700
+With an early twenty twenty-four architecture,
+
+7
+00:00:20,720 --> 00:00:22,890
+that takes three hundred eighty-nine gigabytes.
+
+8
+00:00:23,440 --> 00:00:28,900
+DeepSeek V4.1 Flash, released this September, needs less than one gigabyte.
+
+9
+00:00:28,920 --> 00:00:31,130
+That is four hundred thirty-seven times smaller.
+
+10
+00:00:31,680 --> 00:00:33,660
+Where does that factor come from?
+
+11
+00:00:33,680 --> 00:00:35,590
+That is what this series takes apart.
+
+12
+00:00:36,440 --> 00:00:38,480
+Why does everyone suddenly care?
+
+13
+00:00:38,500 --> 00:00:39,970
+Because the workload changed.
+
+14
+00:00:40,320 --> 00:00:44,330
+At every step, an agent reads its entire history again,
+
+15
+00:00:44,380 --> 00:00:46,750
+plus the tool output it just received.
+
+16
+00:00:47,200 --> 00:00:50,360
+With some assumed parameters, over sixty steps,
+
+17
+00:00:50,380 --> 00:00:54,550
+it reads six and a half million tokens, and writes only twenty-four thousand.
+
+18
+00:00:55,000 --> 00:00:57,140
+That is about two hundred seventy to one.
+
+19
+00:00:57,160 --> 00:01:01,040
+And ninety-seven percent of it is history the model has already read.
+
+20
+00:01:01,060 --> 00:01:04,370
+If the cache is still there, none of that needs recomputing.
+
+21
+00:01:04,920 --> 00:01:08,240
+So the bottleneck moved: from how fast we can compute,
+
+22
+00:01:08,260 --> 00:01:11,570
+to whether we can store all that history, and move it around.
+
+23
+00:01:12,520 --> 00:01:15,140
+Here are four generations of DeepSeek models.
+
+24
+00:01:15,160 --> 00:01:18,990
+The vertical axis is bytes per token, and note that it is a log scale.
+
+25
+00:01:19,340 --> 00:01:22,760
+The first needed almost three hundred ninety thousand bytes.
+
+26
+00:01:22,780 --> 00:01:25,420
+V three point two, about forty-seven thousand.
+
+27
+00:01:25,440 --> 00:01:27,931
+V four Flash, around three and a half thousand.
+
+28
+00:01:27,951 --> 00:01:30,850
+And V four point one Flash, just eight hundred ninety.
+
+29
+00:01:31,700 --> 00:01:34,090
+Let's open up those eight hundred ninety bytes.
+
+30
+00:01:34,440 --> 00:01:36,620
+Each cache entry has two parts.
+
+31
+00:01:36,640 --> 00:01:41,860
+The KV used by attention has five hundred twelve dimensions, at only four bits each.
+
+32
+00:01:41,880 --> 00:01:43,720
+Then there is a key for the indexer.
+
+33
+00:01:43,740 --> 00:01:45,870
+Together, three hundred fifty-six bytes.
+
+34
+00:01:46,320 --> 00:01:51,500
+The model has forty layers, but the global cache is written by only four of them.
+
+35
+00:01:51,520 --> 00:01:53,030
+All the others reuse it.
+
+36
+00:01:53,480 --> 00:01:57,610
+The three encoder layers merge every two tokens into one entry,
+
+37
+00:01:57,700 --> 00:02:01,020
+so we divide by two: five hundred thirty-four.
+
+38
+00:02:01,040 --> 00:02:04,750
+The one decoder layer does not merge: three hundred fifty-six.
+
+39
+00:02:05,200 --> 00:02:08,120
+Add them up: exactly eight hundred ninety.
+
+40
+00:02:08,140 --> 00:02:10,210
+That matches the published number to the byte.
+
+41
+00:02:11,160 --> 00:02:15,110
+Step back, and there are four levers here, and their effects multiply.
+
+42
+00:02:15,560 --> 00:02:19,900
+Make each entry smaller. Merge several tokens into one entry.
+
+43
+00:02:19,920 --> 00:02:21,840
+Let many layers share one copy.
+
+44
+00:02:21,860 --> 00:02:24,850
+And finally, move the cache off the GPU altogether.
+
+45
+00:02:25,800 --> 00:02:29,010
+So what did the latest models from five labs choose?
+
+46
+00:02:29,360 --> 00:02:31,160
+Three things are now standard:
+
+47
+00:02:31,180 --> 00:02:35,210
+sparse attention, the Muon optimizer, and speculative decoding.
+
+48
+00:02:35,660 --> 00:02:37,660
+The differences are further down.
+
+49
+00:02:37,680 --> 00:02:39,900
+Should we mix in linear attention?
+
+50
+00:02:39,920 --> 00:02:42,380
+How should residual connections change?
+
+51
+00:02:42,400 --> 00:02:44,410
+Is it worth adding a lookup table?
+
+52
+00:02:44,860 --> 00:02:49,160
+Keep in mind, a blank only means the public report does not mention it.
+
+53
+00:02:49,180 --> 00:02:50,790
+It may still be in use.
+
+54
+00:02:51,740 --> 00:02:53,510
+The series has four parts.
+
+55
+00:02:53,860 --> 00:02:58,240
+First, long context. Then, how the backbone is being rebuilt.
+
+56
+00:02:58,260 --> 00:03:02,670
+Next, faster training and inference. And last, post-training.
+
+57
+00:03:03,220 --> 00:03:07,450
+Every episode comes with a notebook, so you can run the core mechanism yourself.
+
+58
+00:03:07,900 --> 00:03:09,500
+One word of caution:
+
+59
+00:03:09,520 --> 00:03:13,300
+most results in these reports are measured by the labs themselves.
+
+60
+00:03:13,320 --> 00:03:15,870
+We will always give the source and the conditions.
+
+61
+00:03:16,720 --> 00:03:20,860
+Remember the thread: inputs got longer, the cache got expensive,
+
+62
+00:03:20,880 --> 00:03:23,060
+and so the whole stack is being rewritten.

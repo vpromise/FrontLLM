@@ -1,0 +1,37 @@
+{
+  "example": {
+    "reference": [
+      "return",
+      "max",
+      "(",
+      "left",
+      ",",
+      "right",
+      ")"
+    ],
+    "draft": [
+      "if",
+      "left",
+      "<",
+      "right",
+      ":",
+      "return",
+      "left"
+    ],
+    "correct": "right"
+  },
+  "routing": {
+    "code": "software",
+    "math": "mathematics"
+  },
+  "reports": {
+    "v4": {
+      "teachers_gt": 10,
+      "source": "arXiv 2606.19348 §5.1.2, §5.2.2"
+    },
+    "m4": {
+      "tracks": 28,
+      "source": "arXiv 2612.11484 §6.2 Table 1, §6.3.1–2"
+    }
+  }
+}

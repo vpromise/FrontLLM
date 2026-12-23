@@ -1,0 +1,151 @@
+{
+ "agent": {
+  "total_in": 6498000,
+  "total_out": 24000,
+  "ratio": 270.75,
+  "cached": 0.9710680209295168,
+  "final": 212000
+ },
+ "kv_bytes": {
+  "v1": 389120.0,
+  "v32": 46848.0,
+  "v4flash": 3471.0,
+  "v41": 890.0
+ },
+ "kv_gb_1m": [
+  389.12,
+  46.848,
+  3.471,
+  0.89
+ ],
+ "matrix": {
+  "Sparse attention": {
+   "score": [
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "label": [
+    "CSA2",
+    "Gated DSA",
+    "QSA",
+    "DSA + IndexShare",
+    "MSA2"
+   ]
+  },
+  "Linear attention hybrid": {
+   "score": [
+    0,
+    2,
+    2,
+    2,
+    0
+   ],
+   "label": [
+    "",
+    "KDA",
+    "Gated DeltaNet",
+    "KDA",
+    ""
+   ]
+  },
+  "New residual path": {
+   "score": [
+    2,
+    2,
+    2,
+    2,
+    0
+   ],
+   "label": [
+    "mHC",
+    "Attn Residuals",
+    "Gated Residual",
+    "mHC",
+    ""
+   ]
+  },
+  "N-gram memory": {
+   "score": [
+    2,
+    0,
+    2,
+    0,
+    0
+   ],
+   "label": [
+    "Engram",
+    "",
+    "N-gram Emb.",
+    "",
+    ""
+   ]
+  },
+  "Muon optimizer": {
+   "score": [
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "label": [
+    "head-wise",
+    "per-head",
+    "split",
+    "Muon Split",
+    "Muon"
+   ]
+  },
+  "KV cache off GPU": {
+   "score": [
+    2,
+    1,
+    0,
+    0,
+    2
+   ],
+   "label": [
+    "SSD",
+    "CPU DRAM",
+    "",
+    "",
+    "SSD"
+   ]
+  },
+  "Speculative decoding": {
+   "score": [
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "label": [
+    "DSpark",
+    "EAGLE-3 style",
+    "MTP",
+    "MTP",
+    "DSpark"
+   ]
+  },
+  "On-policy distillation": {
+   "score": [
+    2,
+    2,
+    0,
+    2,
+    2
+   ],
+   "label": [
+    "OPD",
+    "MOPD",
+    "",
+    "OPD",
+    "MOPD"
+   ]
+  }
+ }
+}

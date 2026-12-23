@@ -1,0 +1,104 @@
+{
+ "loss": {
+  "entropy": 10.75055681536833,
+  "with_weight": 10.816687920826645,
+  "without_weight": 6.365706752189941
+ },
+ "collision": {
+  "steps": [
+   12,
+   6,
+   4,
+   3,
+   2,
+   1
+  ],
+  "confidence": [
+   1.0,
+   0.9975,
+   0.9725,
+   0.905,
+   1.0,
+   0.0
+  ],
+  "random": [
+   1.0,
+   0.7175,
+   0.515,
+   0.35,
+   0.1725,
+   0.0
+  ]
+ },
+ "threshold": [
+  {
+   "tau": 0.1,
+   "valid": 0.0025,
+   "steps": 1.0
+  },
+  {
+   "tau": 0.2,
+   "valid": 1.0,
+   "steps": 2.0
+  },
+  {
+   "tau": 0.4,
+   "valid": 1.0,
+   "steps": 5.1325
+  },
+  {
+   "tau": 0.5,
+   "valid": 1.0,
+   "steps": 12.0
+  },
+  {
+   "tau": 0.9,
+   "valid": 1.0,
+   "steps": 12.0
+  }
+ ],
+ "cost": {
+  "1": {
+   "ar": {
+    "steps": 256,
+    "tokens": 768
+   },
+   "full": {
+    "steps": 256,
+    "tokens": 196608
+   },
+   "block": {
+    "steps": 256,
+    "tokens": 8960
+   }
+  },
+  "2": {
+   "ar": {
+    "steps": 256,
+    "tokens": 768
+   },
+   "full": {
+    "steps": 128,
+    "tokens": 98304
+   },
+   "block": {
+    "steps": 128,
+    "tokens": 4864
+   }
+  },
+  "4": {
+   "ar": {
+    "steps": 256,
+    "tokens": 768
+   },
+   "full": {
+    "steps": 64,
+    "tokens": 49152
+   },
+   "block": {
+    "steps": 64,
+    "tokens": 2816
+   }
+  }
+ }
+}

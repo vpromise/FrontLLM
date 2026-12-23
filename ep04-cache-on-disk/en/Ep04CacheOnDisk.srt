@@ -1,0 +1,259 @@
+1
+00:00:01,400 --> 00:00:04,200
+Welcome to Frontier LLMs, Dissected.
+
+2
+00:00:04,220 --> 00:00:07,270
+This is episode four: The Cache Moves to Disk.
+
+3
+00:00:07,820 --> 00:00:10,440
+A coding agent sends a request.
+
+4
+00:00:10,460 --> 00:00:13,100
+Four hundred thousand tokens are history.
+
+5
+00:00:13,120 --> 00:00:14,550
+Only four thousand are new.
+
+6
+00:00:14,900 --> 00:00:19,320
+If the cached history is still there, we compute just those four thousand.
+
+7
+00:00:19,340 --> 00:00:23,050
+If it is gone, we start over, and compute a hundred times more.
+
+8
+00:00:23,500 --> 00:00:27,190
+So the question becomes: where do we keep all that history?
+
+9
+00:00:28,040 --> 00:00:33,640
+GPU memory is the fastest, and the most expensive. Main memory is larger.
+
+10
+00:00:33,660 --> 00:00:35,990
+The disk is the largest, and the slowest.
+
+11
+00:00:36,440 --> 00:00:38,620
+In the V three point two format,
+
+12
+00:00:38,640 --> 00:00:42,380
+this history takes nineteen gigabytes, too slow to move around.
+
+13
+00:00:42,400 --> 00:00:45,750
+At about three hundred fifty megabytes, it moves easily.
+
+14
+00:00:46,700 --> 00:00:50,900
+A smaller cache has another benefit: the same disk remembers more.
+
+15
+00:00:50,920 --> 00:00:53,630
+We simulated fifteen hundred agent sessions.
+
+16
+00:00:53,980 --> 00:00:57,200
+With the same storage, just changing the cache format raises
+
+17
+00:00:57,220 --> 00:01:00,470
+the hit rate from fifty percent, to ninety, to ninety-five.
+
+18
+00:01:00,920 --> 00:01:04,140
+The curve is steepest in the middle, and flat on the right.
+
+19
+00:01:04,160 --> 00:01:08,350
+Past the knee, more compression barely helps, and may hurt quality.
+
+20
+00:01:08,800 --> 00:01:11,080
+This is how MiniMax sets its budget.
+
+21
+00:01:11,100 --> 00:01:15,270
+Find the knee first, then work backwards to the bytes each token can afford.
+
+22
+00:01:16,220 --> 00:01:19,660
+DeepSeek also noticed that caches have two lifetimes.
+
+23
+00:01:19,680 --> 00:01:22,620
+The global cache is still useful three days later.
+
+24
+00:01:22,640 --> 00:01:25,490
+The sliding window cache expires within minutes.
+
+25
+00:01:25,940 --> 00:01:30,360
+But the second kind is not compressed, and every turn saves two copies.
+
+26
+00:01:30,380 --> 00:01:32,350
+It took up nearly half of the disk.
+
+27
+00:01:32,800 --> 00:01:35,540
+So V four point one splits them up.
+
+28
+00:01:35,560 --> 00:01:37,520
+The global cache goes to disk.
+
+29
+00:01:37,540 --> 00:01:40,260
+The sliding window stays in memory for a few minutes.
+
+30
+00:01:40,280 --> 00:01:42,770
+If it is lost, replay the last short stretch.
+
+31
+00:01:43,300 --> 00:01:47,330
+Multiply the two savings, and the cache on disk shrinks to one eighth.
+
+32
+00:01:48,280 --> 00:01:52,600
+So far, the disk is read once, when a request begins.
+
+33
+00:01:52,620 --> 00:01:57,190
+MiniMax M four goes further: it reads from disk for every token it generates.
+
+34
+00:01:57,640 --> 00:02:01,980
+A disk reads at least one page at a time: four kilobytes.
+
+35
+00:02:02,000 --> 00:02:05,190
+The cache of sixteen tokens fills exactly one page.
+
+36
+00:02:05,640 --> 00:02:08,730
+On our computer, for the same two thousand tokens,
+
+37
+00:02:09,100 --> 00:02:11,980
+reading by page takes just over one millisecond.
+
+38
+00:02:12,000 --> 00:02:14,190
+Reading them scattered takes nearly twenty.
+
+39
+00:02:15,140 --> 00:02:17,520
+But even one millisecond means waiting.
+
+40
+00:02:17,540 --> 00:02:22,030
+Select, read, then compute: every layer gets stuck on the disk.
+
+41
+00:02:22,480 --> 00:02:25,040
+The fix is to select two layers early.
+
+42
+00:02:25,060 --> 00:02:29,290
+While the earlier layers are still computing, the data is already on its way.
+
+43
+00:02:29,740 --> 00:02:33,780
+In our simulation, the time per layer drops from zero point nine five
+
+44
+00:02:33,800 --> 00:02:38,270
+milliseconds to zero point five two, almost as if there were no disk at all.
+
+45
+00:02:38,720 --> 00:02:41,430
+But if reading a layer takes longer than computing one,
+
+46
+00:02:41,640 --> 00:02:43,450
+no amount of planning ahead will help.
+
+47
+00:02:44,400 --> 00:02:46,620
+Is an early selection accurate?
+
+48
+00:02:46,640 --> 00:02:50,070
+The lazy way is to copy the answer from the earlier layer.
+
+49
+00:02:50,520 --> 00:02:55,360
+The paper found that the two selections overlap by sixty percent. That sounds fine.
+
+50
+00:02:55,380 --> 00:02:58,920
+But what gets missed is exactly what only this layer needs.
+
+51
+00:02:58,940 --> 00:03:01,410
+Multi-key retrieval drops to almost zero.
+
+52
+00:03:01,960 --> 00:03:04,670
+The right way is to take the earlier layer's state,
+
+53
+00:03:04,780 --> 00:03:07,080
+but ask with this layer's own indexer.
+
+54
+00:03:07,100 --> 00:03:11,810
+The overlap passes eighty percent, and with more training, retrieval catches up.
+
+55
+00:03:12,760 --> 00:03:14,760
+The three labs chose differently.
+
+56
+00:03:14,780 --> 00:03:17,220
+DeepSeek reads everything back at the start.
+
+57
+00:03:17,240 --> 00:03:19,380
+MiniMax fetches while generating.
+
+58
+00:03:19,400 --> 00:03:20,700
+Kimi uses main memory first,
+
+59
+00:03:20,720 --> 00:03:23,670
+and routes each request to the cluster that holds its cache.
+
+60
+00:03:24,120 --> 00:03:26,300
+These are all their own reports.
+
+61
+00:03:26,320 --> 00:03:29,050
+We have not seen a comparison on the same workload.
+
+62
+00:03:29,900 --> 00:03:33,980
+Remember three things. Compress until it is enough. Store by lifetime.
+
+63
+00:03:34,000 --> 00:03:35,930
+And start slow work early.
+
+64
+00:03:36,380 --> 00:03:41,360
+Here is an exercise. Let the disk stall now and then, five times slower,
+
+65
+00:03:41,380 --> 00:03:43,960
+and compare looking one layer ahead with two.

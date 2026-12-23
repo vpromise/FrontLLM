@@ -1,0 +1,327 @@
+1
+00:00:01,400 --> 00:00:04,620
+Welcome to Frontier LLMs, Dissected.
+
+2
+00:00:04,640 --> 00:00:07,790
+This is episode seven: Lookup-Table Memory.
+
+3
+00:00:08,340 --> 00:00:12,030
+To recognize that Diana, Princess of Wales is one person,
+
+4
+00:00:12,240 --> 00:00:14,140
+a model has no other option.
+
+5
+00:00:14,160 --> 00:00:17,220
+It reassembles those words, piece by piece,
+
+6
+00:00:17,240 --> 00:00:19,870
+through the first few layers of attention and feed-forward.
+
+7
+00:00:20,220 --> 00:00:22,780
+That is computation simulating a lookup.
+
+8
+00:00:22,800 --> 00:00:25,650
+The Transformer has never had a real lookup primitive.
+
+9
+00:00:26,000 --> 00:00:28,860
+MoE made computation sparse.
+
+10
+00:00:28,880 --> 00:00:32,090
+What DeepSeek added is the other one: conditional memory.
+
+11
+00:00:32,440 --> 00:00:37,660
+It is called Engram. One hash, one row of a table, constant time,
+
+12
+00:00:37,680 --> 00:00:40,070
+and not a single floating-point operation.
+
+13
+00:00:41,020 --> 00:00:44,750
+What is the key? The last few tokens. An N-gram.
+
+14
+00:00:45,100 --> 00:00:48,500
+But a subword tokenizer, built for lossless reconstruction,
+
+15
+00:00:48,520 --> 00:00:52,930
+hands Apple, space-apple, and the all-caps version three different ids.
+
+16
+00:00:53,280 --> 00:00:56,540
+One word, split across several keys,
+
+17
+00:00:56,560 --> 00:00:58,830
+each getting only a slice of the training signal.
+
+18
+00:00:59,180 --> 00:01:02,150
+So the first step is a vocabulary projection:
+
+19
+00:01:02,620 --> 00:01:05,880
+normalize, lowercase, fold them into one id.
+
+20
+00:01:05,900 --> 00:01:08,550
+On a one hundred twenty eight thousand token vocabulary,
+
+21
+00:01:08,700 --> 00:01:11,070
+the effective size drops by twenty three percent.
+
+22
+00:01:11,520 --> 00:01:13,540
+The second step is hashing.
+
+23
+00:01:13,560 --> 00:01:18,430
+The space of N-grams is astronomical; you cannot give each one its own parameters.
+
+24
+00:01:18,780 --> 00:01:23,020
+A lightweight multiplicative-XOR hash drops the N-gram into a table,
+
+25
+00:01:23,040 --> 00:01:25,330
+and the table length is a prime number.
+
+26
+00:01:25,680 --> 00:01:27,860
+A single head will always collide.
+
+27
+00:01:27,880 --> 00:01:31,990
+So each order gets eight heads, each with its own hash and its own prime.
+
+28
+00:01:32,340 --> 00:01:36,800
+Two N-grams are only truly confused if they collide on all eight heads at once.
+
+29
+00:01:36,820 --> 00:01:39,970
+That is the single-head probability, raised to the eighth power.
+
+30
+00:01:40,920 --> 00:01:44,160
+What comes back is a context-independent prior.
+
+31
+00:01:44,180 --> 00:01:46,390
+Hashes collide, and words are ambiguous.
+
+32
+00:01:46,740 --> 00:01:49,700
+So it is not added to the residual stream directly.
+
+33
+00:01:49,720 --> 00:01:51,980
+The current hidden state is the Query,
+
+34
+00:01:52,000 --> 00:01:56,430
+the retrieved memory is the Key and the Value, and out comes one scalar gate.
+
+35
+00:01:56,780 --> 00:01:58,920
+A good match opens the gate.
+
+36
+00:01:58,940 --> 00:02:02,590
+A bad one drives it toward zero, and the noise is suppressed.
+
+37
+00:02:02,940 --> 00:02:05,880
+In simulation the three cases separate cleanly:
+
+38
+00:02:05,900 --> 00:02:11,850
+a match gives one, an unrelated read gives zero point five, a contradiction gives zero.
+
+39
+00:02:12,800 --> 00:02:14,400
+Which raises the question.
+
+40
+00:02:14,420 --> 00:02:16,780
+Given one budget of sparse parameters,
+
+41
+00:02:16,800 --> 00:02:19,550
+how much goes to experts, and how much to memory?
+
+42
+00:02:19,900 --> 00:02:23,100
+The paper sweeps that ratio from zero to one hundred percent,
+
+43
+00:02:23,120 --> 00:02:25,710
+and the validation loss traces a U.
+
+44
+00:02:26,060 --> 00:02:28,200
+All to the experts is bad:
+
+45
+00:02:28,220 --> 00:02:31,650
+static patterns have to be rebuilt layer by layer, with depth.
+
+46
+00:02:32,000 --> 00:02:34,140
+All to memory is also bad:
+
+47
+00:02:34,160 --> 00:02:38,650
+with no conditional computation left, anything that needs thinking falls apart.
+
+48
+00:02:39,000 --> 00:02:42,040
+The bottom sits between seventy five and eighty percent.
+
+49
+00:02:42,060 --> 00:02:44,620
+In other words, twenty to twenty five percent
+
+50
+00:02:44,640 --> 00:02:46,630
+of the sparse budget should go to memory.
+
+51
+00:02:46,980 --> 00:02:49,933
+At the ten B scale, the loss falls from one point
+
+52
+00:02:49,953 --> 00:02:53,070
+seven two four eight to one point seven one zero nine.
+
+53
+00:02:53,420 --> 00:02:56,780
+The toy model in the notebook reproduces the same shape,
+
+54
+00:02:56,800 --> 00:02:59,730
+and its minimum also lands at eighty percent.
+
+55
+00:03:00,680 --> 00:03:05,570
+There is an engineering payoff here too, and it is one MoE cannot give you.
+
+56
+00:03:05,920 --> 00:03:10,800
+Which expert MoE picks depends on the hidden state, so you have to wait for it.
+
+57
+00:03:10,820 --> 00:03:13,950
+Which row Engram reads depends only on the input tokens.
+
+58
+00:03:14,300 --> 00:03:17,140
+The moment a sequence arrives, every row number,
+
+59
+00:03:17,160 --> 00:03:20,750
+at every layer and every position, is already fixed.
+
+60
+00:03:21,100 --> 00:03:23,880
+So while the earlier layers are still computing,
+
+61
+00:03:23,900 --> 00:03:27,330
+a background transfer can bring those rows over from host memory.
+
+62
+00:03:27,680 --> 00:03:31,620
+The paper puts a hundred-billion-parameter table entirely in host memory,
+
+63
+00:03:31,640 --> 00:03:36,050
+and end-to-end throughput drops by only one point nine to two point eight percent.
+
+64
+00:03:36,500 --> 00:03:40,940
+One more property helps: N-grams follow a Zipf distribution.
+
+65
+00:03:40,960 --> 00:03:44,490
+One percent of the table absorbs ninety percent of the slow reads.
+
+66
+00:03:44,840 --> 00:03:47,440
+The hot rows stay in GPU memory,
+
+67
+00:03:47,460 --> 00:03:51,290
+the long tail in host memory, and the very long tail on disk.
+
+68
+00:03:52,240 --> 00:03:55,970
+The most interesting evidence comes from a very blunt experiment.
+
+69
+00:03:56,320 --> 00:04:00,110
+After training, they zero out the memory output at inference time,
+
+70
+00:04:00,240 --> 00:04:02,130
+leaving the backbone untouched.
+
+71
+00:04:02,480 --> 00:04:06,500
+Factual knowledge collapses, retaining twenty nine to forty four percent.
+
+72
+00:04:06,520 --> 00:04:09,050
+TriviaQA keeps only twenty nine.
+
+73
+00:04:09,400 --> 00:04:14,170
+But reading comprehension barely moves, holding eighty one to ninety three percent.
+
+74
+00:04:14,520 --> 00:04:16,800
+The knowledge really did move into the table,
+
+75
+00:04:16,820 --> 00:04:19,410
+while the context-dependent abilities stayed in the backbone.
+
+76
+00:04:20,360 --> 00:04:24,620
+Remember three things. What the model lacked was a lookup primitive.
+
+77
+00:04:24,640 --> 00:04:27,460
+The key has to be normalized before it is hashed.
+
+78
+00:04:27,480 --> 00:04:30,040
+And twenty percent of your parameters spent on
+
+79
+00:04:30,060 --> 00:04:32,410
+memory beats spending all of it on computation.
+
+80
+00:04:32,860 --> 00:04:37,180
+Here is an exercise. Change the table's addressing from a hash to picking
+
+81
+00:04:37,200 --> 00:04:40,340
+a slot with the hidden state, the way MoE routes.
+
+82
+00:04:40,360 --> 00:04:42,460
+Then ask yourself: can you still prefetch?

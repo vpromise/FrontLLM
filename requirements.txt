@@ -1,0 +1,9 @@
+torch
+numpy
+matplotlib
+jupyterlab
+nbformat
+nbclient
+ipykernel
+sympy
+matplotlib-inline

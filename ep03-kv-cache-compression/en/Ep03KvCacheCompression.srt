@@ -1,0 +1,271 @@
+1
+00:00:01,400 --> 00:00:04,080
+Welcome to Frontier LLMs, Dissected.
+
+2
+00:00:04,100 --> 00:00:07,450
+This is episode three: Extreme KV Cache Compression.
+
+3
+00:00:08,000 --> 00:00:11,920
+Picture a phone book: sixty-four names, one number each.
+
+4
+00:00:11,940 --> 00:00:15,270
+The model reads it once, and keeps it in the KV cache.
+
+5
+00:00:15,620 --> 00:00:18,810
+Now shrink that cache to a quarter. Where would you cut?
+
+6
+00:00:19,160 --> 00:00:22,310
+Cut in the wrong place, and at the very same size,
+
+7
+00:00:22,340 --> 00:00:25,130
+accuracy falls from one hundred percent to thirty.
+
+8
+00:00:26,060 --> 00:00:30,100
+Cache size is three numbers multiplied: how big each entry is,
+
+9
+00:00:30,120 --> 00:00:34,310
+how many tokens share an entry, and how many layers actually store one.
+
+10
+00:00:34,760 --> 00:00:38,140
+DeepSeek V four point one Flash works on all three.
+
+11
+00:00:38,160 --> 00:00:40,950
+Each token now takes eight hundred ninety bytes,
+
+12
+00:00:41,040 --> 00:00:42,950
+about a quarter of the previous generation.
+
+13
+00:00:43,900 --> 00:00:45,800
+The first cut is merging.
+
+14
+00:00:45,820 --> 00:00:49,590
+Take four neighboring tokens, and squeeze them into one entry.
+
+15
+00:00:49,940 --> 00:00:52,740
+If they repeat each other, little is lost.
+
+16
+00:00:52,760 --> 00:00:54,840
+But phone numbers have nothing in common,
+
+17
+00:00:54,860 --> 00:00:58,090
+and four of them in one entry easily blur together.
+
+18
+00:00:59,040 --> 00:01:01,680
+The second cut is sharing across layers.
+
+19
+00:01:01,700 --> 00:01:05,610
+A lower layer stores the cache, and the layers above simply read it.
+
+20
+00:01:05,960 --> 00:01:09,100
+The intuition is that every layer looks at the same tokens.
+
+21
+00:01:09,120 --> 00:01:10,590
+Only the question changes.
+
+22
+00:01:11,140 --> 00:01:13,840
+The paper gives each layer one of three roles.
+
+23
+00:01:13,860 --> 00:01:16,520
+A full layer stores and selects for itself.
+
+24
+00:01:16,540 --> 00:01:20,120
+A reindex layer borrows the cache, but makes its own selection.
+
+25
+00:01:20,140 --> 00:01:22,950
+And a reuse layer borrows the selection too.
+
+26
+00:01:23,400 --> 00:01:27,330
+The model has forty layers, and only four of them store a global cache.
+
+27
+00:01:28,280 --> 00:01:31,620
+The third cut is precision: four bits per number.
+
+28
+00:01:31,640 --> 00:01:34,330
+Leaving out the sign, that gives just eight levels.
+
+29
+00:01:34,680 --> 00:01:36,640
+The trouble is outliers.
+
+30
+00:01:36,660 --> 00:01:41,030
+A single huge value stretches the scale, and every other number is read badly.
+
+31
+00:01:41,380 --> 00:01:44,480
+The fix is to scale every sixteen numbers separately.
+
+32
+00:01:44,500 --> 00:01:47,770
+In our test, the error drops from twenty-one percent to nine.
+
+33
+00:01:48,120 --> 00:01:50,580
+Then quantization-aware training lets the
+
+34
+00:01:50,600 --> 00:01:52,930
+model get used to the coarse numbers in advance.
+
+35
+00:01:53,880 --> 00:01:58,180
+Now let's check the bill. Precision saves a factor of one point eight.
+
+36
+00:01:58,200 --> 00:01:59,750
+Layers save more than five.
+
+37
+00:02:00,100 --> 00:02:02,240
+But one item goes the other way.
+
+38
+00:02:02,260 --> 00:02:05,220
+The previous generation merged four tokens into one.
+
+39
+00:02:05,240 --> 00:02:09,170
+This one steps back to two, and the decoder does not merge at all.
+
+40
+00:02:09,520 --> 00:02:14,060
+In other words, it chose to merge less, and share more. Why?
+
+41
+00:02:14,080 --> 00:02:15,470
+Let's run an experiment.
+
+42
+00:02:16,420 --> 00:02:20,680
+We trained a set of small models on one task: looking up the phone book.
+
+43
+00:02:20,700 --> 00:02:23,330
+Without compression, they get almost everything right.
+
+44
+00:02:23,680 --> 00:02:25,980
+Squeeze both to sixty-four bytes.
+
+45
+00:02:26,000 --> 00:02:29,340
+Sharing across layers still gets almost everything right.
+
+46
+00:02:29,360 --> 00:02:31,910
+Merging four into one gets only thirty percent.
+
+47
+00:02:32,360 --> 00:02:34,900
+Now copy the V four point one recipe:
+
+48
+00:02:34,920 --> 00:02:39,700
+merge pairs in the first half, no merging in the second, plus four bits.
+
+49
+00:02:39,720 --> 00:02:42,430
+Just fifty-four bytes, and still almost perfect.
+
+50
+00:02:42,880 --> 00:02:47,480
+To be fair, these tokens are completely unrelated, the worst case for merging.
+
+51
+00:02:47,500 --> 00:02:50,650
+And with longer training, the merged model does improve.
+
+52
+00:02:51,600 --> 00:02:53,740
+Sharing brings one more benefit.
+
+53
+00:02:53,760 --> 00:02:58,150
+The global cache for all twenty decoder layers comes from the encoder's output.
+
+54
+00:02:58,500 --> 00:03:02,220
+So while reading the input, the model can stop halfway.
+
+55
+00:03:02,240 --> 00:03:06,490
+In our small model, the output is identical, bit for bit.
+
+56
+00:03:06,940 --> 00:03:09,700
+That cuts prefill compute nearly in half.
+
+57
+00:03:09,720 --> 00:03:13,970
+For agents that read hundreds of thousands of tokens, this is worth a lot.
+
+58
+00:03:14,420 --> 00:03:19,420
+There is one loose end. Each layer still computes its own sliding window cache,
+
+59
+00:03:19,440 --> 00:03:22,510
+so the last short stretch of input has to go all the way.
+
+60
+00:03:23,460 --> 00:03:27,900
+What does it cost? Replaying only a short stretch gives an approximation.
+
+61
+00:03:27,920 --> 00:03:32,710
+The paper reports little impact, but admits that untested edge cases may degrade.
+
+62
+00:03:33,260 --> 00:03:36,810
+Also, its base model matches the larger V four Pro,
+
+63
+00:03:36,960 --> 00:03:39,780
+but the architecture and the data changed too.
+
+64
+00:03:39,800 --> 00:03:41,870
+Compression alone cannot take the credit.
+
+65
+00:03:42,820 --> 00:03:46,520
+Remember three things. The cache is three numbers multiplied.
+
+66
+00:03:46,540 --> 00:03:50,810
+Share more, merge less. And clever storage can also halve the compute.
+
+67
+00:03:51,260 --> 00:03:55,440
+Here is an exercise. Make every two neighboring tokens identical,
+
+68
+00:03:55,460 --> 00:03:58,380
+and see whether merging pairs still costs accuracy.

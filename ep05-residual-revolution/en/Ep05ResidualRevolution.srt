@@ -1,0 +1,243 @@
+1
+00:00:01,400 --> 00:00:04,380
+Welcome to Frontier LLMs, Dissected.
+
+2
+00:00:04,400 --> 00:00:07,690
+This is episode five: Residuals, Reinvented.
+
+3
+00:00:08,240 --> 00:00:11,280
+In twenty fifteen, a line that skips ahead made
+
+4
+00:00:11,300 --> 00:00:13,440
+deep networks trainable for the first time.
+
+5
+00:00:13,460 --> 00:00:15,830
+Ten years later, it has barely changed.
+
+6
+00:00:16,180 --> 00:00:20,070
+This year, three labs changed it, almost at the same time.
+
+7
+00:00:21,020 --> 00:00:22,940
+First, what went wrong.
+
+8
+00:00:22,960 --> 00:00:26,930
+Every layer adds to the same stream, and every coefficient is one.
+
+9
+00:00:27,380 --> 00:00:30,000
+But each layer reads a normalized input.
+
+10
+00:00:30,020 --> 00:00:32,030
+It sees the direction, not the length.
+
+11
+00:00:32,480 --> 00:00:33,820
+The stream keeps growing.
+
+12
+00:00:33,840 --> 00:00:38,050
+After sixty layers, what the first layer wrote is down to thirteen percent.
+
+13
+00:00:38,500 --> 00:00:43,750
+To be heard, deeper layers must shout louder and louder. Kimi calls this dilution.
+
+14
+00:00:44,700 --> 00:00:46,520
+The first fix is to widen.
+
+15
+00:00:46,540 --> 00:00:49,410
+Instead of one vector between layers, pass four.
+
+16
+00:00:49,860 --> 00:00:53,870
+Read all of them, but write into just one, taking turns.
+
+17
+00:00:54,320 --> 00:00:57,220
+Each branch collects only a quarter of the layers.
+
+18
+00:00:57,240 --> 00:01:01,110
+At layer sixty, the first layer still holds forty-seven percent.
+
+19
+00:01:01,560 --> 00:01:05,290
+No extra matrix multiply. Just more data to move.
+
+20
+00:01:06,240 --> 00:01:08,660
+Should the reading and writing be learned too?
+
+21
+00:01:08,680 --> 00:01:11,630
+Hyper-Connections added three learnable maps.
+
+22
+00:01:12,080 --> 00:01:13,860
+The trouble is the middle one.
+
+23
+00:01:13,880 --> 00:01:16,410
+It re-mixes the branches at every single layer.
+
+24
+00:01:16,860 --> 00:01:20,420
+One layer alone amplifies by just one point two.
+
+25
+00:01:20,440 --> 00:01:22,070
+But sixty layers multiply.
+
+26
+00:01:22,520 --> 00:01:26,380
+A little more drift per layer becomes hundreds, then tens of thousands.
+
+27
+00:01:26,400 --> 00:01:28,570
+Twelve thousand steps in, the loss spiked.
+
+28
+00:01:29,120 --> 00:01:31,870
+DeepSeek's fix is to pin that matrix down.
+
+29
+00:01:32,320 --> 00:01:35,200
+Pin it to the doubly stochastic matrices:
+
+30
+00:01:35,220 --> 00:01:38,370
+every row sums to one, and every column too.
+
+31
+00:01:38,820 --> 00:01:43,180
+Then its spectral norm is at most one, so one step cannot amplify.
+
+32
+00:01:43,200 --> 00:01:45,210
+And products stay inside the set.
+
+33
+00:01:45,660 --> 00:01:52,300
+How? Sinkhorn-Knopp: normalize by row, then by column, over and over.
+
+34
+00:01:52,320 --> 00:01:55,570
+After twenty rounds the sums are within three thousandths.
+
+35
+00:01:56,020 --> 00:01:59,920
+The compound gain drops from a peak of three thousand to one point six.
+
+36
+00:01:59,940 --> 00:02:01,350
+Three orders of magnitude.
+
+37
+00:02:01,800 --> 00:02:06,120
+This is mHC. On a twenty-seven-billion model, the average score goes
+
+38
+00:02:06,140 --> 00:02:09,050
+from fifty-four point three to fifty-seven point six.
+
+39
+00:02:10,000 --> 00:02:13,230
+Kimi took a different path. They saw a duality.
+
+40
+00:02:13,760 --> 00:02:17,480
+Along time, we stopped squeezing the past into one state long ago.
+
+41
+00:02:17,500 --> 00:02:19,030
+We use attention to pick.
+
+42
+00:02:19,480 --> 00:02:24,350
+But along depth? We still accumulate with equal weights. Isn't that an RNN?
+
+43
+00:02:24,800 --> 00:02:27,180
+So give each layer a pseudo-query,
+
+44
+00:02:27,200 --> 00:02:31,410
+run a softmax over all earlier layers, and let it choose what to read.
+
+45
+00:02:31,860 --> 00:02:36,400
+In the learned weight map, the diagonal is brightest, the embedding column
+
+46
+00:02:36,420 --> 00:02:40,790
+never goes dark, and a few bright spots are skip connections it grew on its own.
+
+47
+00:02:41,740 --> 00:02:44,220
+The price is keeping every layer's output.
+
+48
+00:02:44,240 --> 00:02:48,910
+The fix is blocks: sum inside a block, attend only across blocks.
+
+49
+00:02:49,360 --> 00:02:53,750
+Memory traffic per token per layer: three for a standard residual,
+
+50
+00:02:54,060 --> 00:02:57,930
+thirty-four for mHC, and just five point five with blocks.
+
+51
+00:02:58,380 --> 00:03:02,610
+At the same compute, the loss matches a baseline trained a quarter longer.
+
+52
+00:03:03,560 --> 00:03:08,850
+Qwen made a third choice. Widen, yes, but spend everything on the read.
+
+53
+00:03:09,300 --> 00:03:13,440
+The read gets a gate per channel, the write stays one number per branch,
+
+54
+00:03:13,460 --> 00:03:15,870
+and the mixing matrix is dropped entirely.
+
+55
+00:03:16,320 --> 00:03:20,060
+Their ablation left a warning: sparsifying the read barely moved the
+
+56
+00:03:20,080 --> 00:03:23,530
+pre-training metrics, and the damage only showed after post-training.
+
+57
+00:03:24,380 --> 00:03:28,000
+Remember three things. The residual stream dilutes.
+
+58
+00:03:28,020 --> 00:03:30,900
+Widening is cheap, mixing is dangerous.
+
+59
+00:03:30,920 --> 00:03:32,450
+The read matters more than the write.
+
+60
+00:03:32,900 --> 00:03:37,320
+Here is an exercise. Drop the Sinkhorn iterations from twenty to five,
+
+61
+00:03:37,340 --> 00:03:40,380
+and see how far the gain drifts after sixty layers.

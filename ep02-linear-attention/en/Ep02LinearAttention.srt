@@ -1,0 +1,271 @@
+1
+00:00:01,400 --> 00:00:04,500
+Welcome to Frontier LLMs, Dissected.
+
+2
+00:00:04,520 --> 00:00:07,750
+This is episode two: The Return of Linear Attention.
+
+3
+00:00:08,300 --> 00:00:14,780
+Read a small program. X equals three, Y equals five, and later X becomes seven.
+
+4
+00:00:14,800 --> 00:00:17,490
+Now, a question: what is X?
+
+5
+00:00:17,840 --> 00:00:20,220
+Full attention keeps every single line,
+
+6
+00:00:20,240 --> 00:00:22,850
+and looks back through all of them when asked.
+
+7
+00:00:23,300 --> 00:00:26,620
+Linear attention uses one whiteboard of fixed size.
+
+8
+00:00:26,640 --> 00:00:29,350
+To write something new, it erases the old.
+
+9
+00:00:30,200 --> 00:00:34,440
+First, the savings. The KV cache keeps growing with length,
+
+10
+00:00:34,460 --> 00:00:37,470
+while the whiteboard stays the same size from start to finish.
+
+11
+00:00:37,820 --> 00:00:43,460
+Kimi K three has ninety-three attention layers, and sixty-nine of them are linear.
+
+12
+00:00:43,480 --> 00:00:46,850
+Only twenty-four still have a growing cache. That is about a quarter.
+
+13
+00:00:47,800 --> 00:00:49,990
+The whiteboard is simply a matrix.
+
+14
+00:00:50,440 --> 00:00:54,200
+To write, multiply the key and the value into a small pattern,
+
+15
+00:00:54,220 --> 00:00:55,670
+and add it to the board.
+
+16
+00:00:56,220 --> 00:01:00,600
+To read, multiply by the same key, and the value comes back out.
+
+17
+00:01:00,620 --> 00:01:03,770
+However long the history, one read costs the same.
+
+18
+00:01:04,720 --> 00:01:10,790
+Here is the problem. X was three, and then it became seven. If all we can do is add,
+
+19
+00:01:11,140 --> 00:01:14,370
+what we read back is three and seven smeared together.
+
+20
+00:01:15,020 --> 00:01:18,670
+The delta rule first checks what is already written under this key,
+
+21
+00:01:18,820 --> 00:01:20,210
+then adds only the difference.
+
+22
+00:01:20,660 --> 00:01:23,620
+In effect, it erases, then writes.
+
+23
+00:01:23,640 --> 00:01:25,730
+What we read back is exactly seven.
+
+24
+00:01:26,680 --> 00:01:30,500
+Add one more knob, so old content slowly fades.
+
+25
+00:01:30,520 --> 00:01:33,370
+Alpha controls forgetting, and beta controls writing.
+
+26
+00:01:33,820 --> 00:01:38,260
+In the version Qwen uses, each head shares a single forgetting factor.
+
+27
+00:01:38,280 --> 00:01:41,630
+Kimi's version is finer: every channel fades at its own speed.
+
+28
+00:01:42,080 --> 00:01:46,200
+Some channels remember for a long time, others forget quickly.
+
+29
+00:01:46,220 --> 00:01:48,170
+The model learns all of this by itself.
+
+30
+00:01:49,120 --> 00:01:51,240
+But a whiteboard is finite.
+
+31
+00:01:51,260 --> 00:01:55,390
+Keys with sixty-four dimensions have only sixty-four perpendicular directions.
+
+32
+00:01:55,840 --> 00:02:00,200
+At sixty-four entries, over ninety percent still read back correctly.
+
+33
+00:02:00,220 --> 00:02:02,330
+Beyond that, it blurs quickly.
+
+34
+00:02:02,780 --> 00:02:05,860
+Interestingly, at one hundred twenty-eight entries,
+
+35
+00:02:05,880 --> 00:02:08,180
+add only actually remembers more.
+
+36
+00:02:08,200 --> 00:02:13,230
+Because every erase also damages old content that points in a similar direction.
+
+37
+00:02:13,680 --> 00:02:17,390
+Being able to update and remembering a lot are a trade-off.
+
+38
+00:02:18,340 --> 00:02:20,340
+There is also a systems problem.
+
+39
+00:02:20,360 --> 00:02:22,400
+The board is written one step at a time,
+
+40
+00:02:22,420 --> 00:02:25,450
+and waiting in line is what a GPU hates most.
+
+41
+00:02:25,900 --> 00:02:30,080
+Fortunately, unrolling the recurrence gives a triangular system of equations,
+
+42
+00:02:30,100 --> 00:02:32,430
+and the whole segment can be solved at once.
+
+43
+00:02:32,880 --> 00:02:34,680
+We checked this in the notebook:
+
+44
+00:02:34,700 --> 00:02:37,390
+the two methods differ only by floating point error.
+
+45
+00:02:38,340 --> 00:02:42,750
+We trained four small models on one task: look up a variable's latest value.
+
+46
+00:02:43,200 --> 00:02:47,200
+With eight variables, erasing first gets ninety-six percent right,
+
+47
+00:02:47,220 --> 00:02:49,560
+and add only gets about seventy.
+
+48
+00:02:49,580 --> 00:02:53,690
+But with one hundred twenty-eight variables, both drop to about a quarter.
+
+49
+00:02:54,140 --> 00:02:56,480
+Kimi and Qwen found the same fix:
+
+50
+00:02:56,500 --> 00:03:00,310
+for every three linear layers, add one layer of global attention.
+
+51
+00:03:00,760 --> 00:03:03,680
+That single layer brings the score back to eighty-four percent.
+
+52
+00:03:03,700 --> 00:03:07,430
+Full attention reaches ninety-eight, so the savings are not free.
+
+53
+00:03:08,380 --> 00:03:12,920
+So how much faster is it? Looking only at the core operation of one layer,
+
+54
+00:03:12,940 --> 00:03:15,460
+it is actually slower when the history is short,
+
+55
+00:03:15,480 --> 00:03:19,430
+but at two hundred sixty thousand tokens, the gap is about eighty times.
+
+56
+00:03:19,980 --> 00:03:24,360
+For the whole model, though, Kimi's paper reports up to about six times.
+
+57
+00:03:24,380 --> 00:03:27,330
+The global layers are still there, and so is everything else.
+
+58
+00:03:28,280 --> 00:03:30,720
+The labs do not all agree.
+
+59
+00:03:30,740 --> 00:03:33,790
+Kimi and Qwen trained from scratch, and overall,
+
+60
+00:03:33,940 --> 00:03:36,270
+their hybrids came out ahead of full attention.
+
+61
+00:03:36,720 --> 00:03:41,900
+In the GLM five paper, long-context retrieval dropped by more than eleven points.
+
+62
+00:03:41,920 --> 00:03:45,240
+But note the conditions: they converted an existing model,
+
+63
+00:03:45,260 --> 00:03:48,630
+and tested precise retrieval, the whiteboard's weak spot.
+
+64
+00:03:49,080 --> 00:03:54,290
+Interestingly, the later GLM five point three Flash adopted Kimi's design as well.
+
+65
+00:03:55,240 --> 00:03:58,800
+Remember three things: one whiteboard of fixed size,
+
+66
+00:03:58,820 --> 00:04:02,390
+erase before you write, and keep one layer of global attention.
+
+67
+00:04:02,940 --> 00:04:04,460
+Here is an exercise:
+
+68
+00:04:04,480 --> 00:04:09,020
+move the global layer from the last position to the first, and see how accuracy changes.

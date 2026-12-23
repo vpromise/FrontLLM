@@ -1,0 +1,359 @@
+1
+00:00:01,400 --> 00:00:04,560
+Welcome to Frontier LLMs, Dissected.
+
+2
+00:00:04,580 --> 00:00:08,090
+This is episode nine: the Muon optimizer.
+
+3
+00:00:08,640 --> 00:00:11,080
+The first eight episodes changed the model.
+
+4
+00:00:11,100 --> 00:00:16,070
+This one changes the optimizer: which way each training step goes, and how far.
+
+5
+00:00:16,420 --> 00:00:20,420
+Adam W treats a weight matrix as a bag of unrelated numbers,
+
+6
+00:00:20,440 --> 00:00:23,130
+and scales each element on its own.
+
+7
+00:00:23,480 --> 00:00:27,870
+But a weight is a matrix. It is an operator acting on the hidden space.
+
+8
+00:00:28,320 --> 00:00:31,280
+Take the singular values of the momentum matrix.
+
+9
+00:00:31,300 --> 00:00:34,180
+The energy is piled onto the first few directions.
+
+10
+00:00:34,200 --> 00:00:37,870
+In our small example, the top eight directions hold more than half of it.
+
+11
+00:00:38,320 --> 00:00:40,500
+Step along that matrix as it is,
+
+12
+00:00:40,520 --> 00:00:43,700
+and you move almost entirely in those few directions.
+
+13
+00:00:43,720 --> 00:00:45,550
+The other few hundred get buried.
+
+14
+00:00:46,000 --> 00:00:49,000
+The idea behind Muon is direct.
+
+15
+00:00:49,020 --> 00:00:53,130
+Orthogonalize the momentum matrix first, then use that to update the weights.
+
+16
+00:00:53,480 --> 00:00:59,240
+Decompose it, set every singular value to one, and keep only U times V transpose.
+
+17
+00:00:59,260 --> 00:01:02,770
+Every direction survives, and every step length is levelled.
+
+18
+00:01:03,220 --> 00:01:05,860
+But a singular value decomposition is far
+
+19
+00:01:05,880 --> 00:01:08,230
+too expensive to run inside a training loop.
+
+20
+00:01:08,580 --> 00:01:12,780
+Muon approximates the same thing with a quintic polynomial iteration.
+
+21
+00:01:12,800 --> 00:01:15,030
+It is nothing but matrix multiplies.
+
+22
+00:01:15,380 --> 00:01:18,520
+What that iteration does to the matrix is the same as
+
+23
+00:01:18,540 --> 00:01:21,910
+applying one scalar polynomial to each of its singular values.
+
+24
+00:01:22,360 --> 00:01:25,500
+The coefficients are three point four four four five,
+
+25
+00:01:25,520 --> 00:01:29,610
+minus four point seven seven five, and two point zero three one five.
+
+26
+00:01:30,060 --> 00:01:33,540
+Why those three. First, the polynomial has a fixed point near one,
+
+27
+00:01:33,560 --> 00:01:36,180
+so large singular values do not fly off.
+
+28
+00:01:36,200 --> 00:01:37,740
+Second, for very small ones,
+
+29
+00:01:37,760 --> 00:01:40,890
+a single step amplifies them by a factor of three point four.
+
+30
+00:01:41,540 --> 00:01:44,860
+Five steps is enough. The paper tried ten:
+
+31
+00:01:44,880 --> 00:01:48,950
+the orthogonalization is more accurate, but the training is not any better.
+
+32
+00:01:49,300 --> 00:01:54,040
+Moonshot trained Moonlight with it, and reached the same quality as the
+
+33
+00:01:54,060 --> 00:01:57,990
+Adam W version using about fifty two percent of the training compute.
+
+34
+00:01:58,440 --> 00:02:01,870
+But to push it to billions of parameters and trillions of tokens,
+
+35
+00:02:02,140 --> 00:02:04,090
+the paper says two things have to be added.
+
+36
+00:02:04,440 --> 00:02:06,220
+The first is weight decay.
+
+37
+00:02:06,240 --> 00:02:11,010
+The original Muon has none, and both the weights and the layer outputs keep growing,
+
+38
+00:02:11,060 --> 00:02:13,990
+past the range half precision can represent accurately.
+
+39
+00:02:14,440 --> 00:02:16,240
+We ran six hundred steps.
+
+40
+00:02:16,260 --> 00:02:20,370
+Without weight decay the weight scale grew by a factor of two point nine;
+
+41
+00:02:20,820 --> 00:02:22,490
+with it, one point seven.
+
+42
+00:02:22,940 --> 00:02:27,380
+The second is the size of the update. After orthogonalization,
+
+43
+00:02:27,400 --> 00:02:31,230
+the element-wise scale of the matrix depends only on its shape.
+
+44
+00:02:31,580 --> 00:02:35,700
+Lemma one in the paper: for a full-rank matrix of shape A by B,
+
+45
+00:02:35,720 --> 00:02:40,730
+the theoretical scale of a Muon update is one over the square root of the larger of A and B.
+
+46
+00:02:41,180 --> 00:02:45,950
+That is awkward. One learning rate, applied to matrices of different shapes,
+
+47
+00:02:46,200 --> 00:02:48,150
+gives you different real step sizes.
+
+48
+00:02:48,500 --> 00:02:51,320
+So the update is multiplied by zero point two,
+
+49
+00:02:51,340 --> 00:02:53,860
+and by the square root of the larger side.
+
+50
+00:02:53,880 --> 00:02:57,170
+The result lands between zero point two and zero point four,
+
+51
+00:02:57,480 --> 00:02:59,230
+exactly where Adam W sits.
+
+52
+00:02:59,680 --> 00:03:02,220
+The practical payoff is that the learning rate and weight
+
+53
+00:03:02,240 --> 00:03:06,150
+decay you already tuned for Adam W can be reused as they are.
+
+54
+00:03:06,600 --> 00:03:10,480
+There is one more pitfall, reported in the Kimi K2 paper:
+
+55
+00:03:10,500 --> 00:03:12,490
+exploding attention logits.
+
+56
+00:03:12,840 --> 00:03:17,100
+A model with nine billion active and fifty three billion total parameters,
+
+57
+00:03:17,120 --> 00:03:21,820
+trained with plain Muon, pushes its maximum attention logit past a thousand.
+
+58
+00:03:21,840 --> 00:03:25,170
+What follows is loss spikes, and sometimes divergence.
+
+59
+00:03:25,620 --> 00:03:28,660
+We reproduced it on a small retrieval task.
+
+60
+00:03:28,680 --> 00:03:30,970
+The peak reached a hundred and eighty seven.
+
+61
+00:03:31,320 --> 00:03:33,400
+Here is what Q K Clip does.
+
+62
+00:03:33,420 --> 00:03:38,190
+After each update, it looks at the largest logit each head produced on this batch.
+
+63
+00:03:38,640 --> 00:03:42,820
+For any head above the threshold, it multiplies that head's query and key
+
+64
+00:03:42,840 --> 00:03:47,590
+projections by the square root of gamma, where gamma is the threshold divided by that maximum.
+
+65
+00:03:48,040 --> 00:03:51,330
+It does not touch the forward or backward pass of that step;
+
+66
+00:03:51,500 --> 00:03:53,340
+it just scales the weights back.
+
+67
+00:03:53,360 --> 00:03:57,850
+And it works head by head, so only the heads that actually blew up are touched.
+
+68
+00:03:58,380 --> 00:04:00,840
+K2 used a threshold of one hundred.
+
+69
+00:04:00,860 --> 00:04:03,920
+With it, fifteen point five trillion tokens of
+
+70
+00:04:03,940 --> 00:04:06,530
+pre-training went by without a single loss spike.
+
+71
+00:04:06,980 --> 00:04:09,940
+The interesting part is that it switches itself off.
+
+72
+00:04:09,960 --> 00:04:12,600
+After roughly thirty percent of the training steps,
+
+73
+00:04:12,620 --> 00:04:16,110
+the maximum logit falls back on its own and the clip stops firing.
+
+74
+00:04:16,560 --> 00:04:18,960
+Our toy model moves the same way.
+
+75
+00:04:18,980 --> 00:04:22,010
+The number of clips falls from its peak to about half.
+
+76
+00:04:22,360 --> 00:04:26,460
+By twenty twenty six, Muon has run in the pre-training of Kimi
+
+77
+00:04:26,480 --> 00:04:30,420
+K2 at one trillion parameters, Zhipu's flagship at seven hundred
+
+78
+00:04:30,440 --> 00:04:34,450
+forty four billion, and DeepSeek V4 at one point six trillion.
+
+79
+00:04:35,080 --> 00:04:37,900
+Zhipu added one more trick, Muon Split:
+
+80
+00:04:37,920 --> 00:04:44,210
+it splits the up-projection of multi-head latent attention by head, and orthogonalizes each head on its own.
+
+81
+00:04:44,660 --> 00:04:49,400
+On the distributed side, the five-step iteration costs almost nothing.
+
+82
+00:04:49,420 --> 00:04:52,700
+The awkward part is that orthogonalization needs the whole matrix,
+
+83
+00:04:52,720 --> 00:04:55,530
+while the parameters live in shards across the devices.
+
+84
+00:04:55,980 --> 00:05:01,300
+Remember three things. Orthogonalization levels the step length across directions.
+
+85
+00:05:01,320 --> 00:05:04,660
+Weight decay and scale matching are what let it scale up.
+
+86
+00:05:04,680 --> 00:05:08,690
+And Q K Clip holds the attention logits down, head by head.
+
+87
+00:05:09,140 --> 00:05:14,340
+Here is an exercise. Change the Newton Schulz step count from five to one, two,
+
+88
+00:05:14,360 --> 00:05:18,120
+three, and ten, and watch both the spectrum and the accuracy.
+
+89
+00:05:18,140 --> 00:05:21,180
+The paper says ten steps is more accurate but no better.
+
+90
+00:05:21,200 --> 00:05:22,260
+Does that hold on your task?

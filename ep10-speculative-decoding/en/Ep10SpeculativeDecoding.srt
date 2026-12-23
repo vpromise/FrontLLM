@@ -1,0 +1,267 @@
+1
+00:00:01,400 --> 00:00:04,020
+Welcome to Frontier LLMs, Dissected.
+
+2
+00:00:04,040 --> 00:00:07,930
+This is episode ten: the new generation of speculative decoding.
+
+3
+00:00:08,480 --> 00:00:10,800
+A large model writes one token at a time,
+
+4
+00:00:10,820 --> 00:00:14,110
+and every single token takes a full pass through the whole model.
+
+5
+00:00:14,460 --> 00:00:18,720
+Speculative decoding lets a much smaller drafter guess a whole stretch first,
+
+6
+00:00:18,740 --> 00:00:22,190
+and then the large model checks all of it in one forward pass.
+
+7
+00:00:22,540 --> 00:00:24,420
+Every correct guess is kept.
+
+8
+00:00:24,440 --> 00:00:28,450
+At the first wrong one, the large model supplies its own token instead.
+
+9
+00:00:28,800 --> 00:00:31,100
+The key point is that it is lossless.
+
+10
+00:00:31,120 --> 00:00:33,820
+Accept or reject by the ratio of the two probabilities,
+
+11
+00:00:33,840 --> 00:00:38,010
+and the output distribution is exactly what the large model alone would produce.
+
+12
+00:00:38,460 --> 00:00:40,960
+A poor drafter only makes it slower.
+
+13
+00:00:40,980 --> 00:00:42,630
+It never changes the answers.
+
+14
+00:00:43,080 --> 00:00:47,420
+The arithmetic is simple. Add the drafting time to the verification time,
+
+15
+00:00:47,440 --> 00:00:50,470
+and divide by the number of tokens that round produced.
+
+16
+00:00:50,820 --> 00:00:53,300
+To go faster there are only three routes:
+
+17
+00:00:53,320 --> 00:00:56,930
+draft faster, draft better, or verify smarter.
+
+18
+00:00:57,380 --> 00:00:59,660
+The first approach attaches a small head to
+
+19
+00:00:59,680 --> 00:01:02,100
+the model and guesses one token after another.
+
+20
+00:01:02,120 --> 00:01:06,450
+The M T P module in DeepSeek V3, and Eagle three, both work this way.
+
+21
+00:01:06,800 --> 00:01:09,610
+The catch is that eight guesses take eight passes,
+
+22
+00:01:09,840 --> 00:01:11,930
+so the draft block cannot get long.
+
+23
+00:01:12,380 --> 00:01:14,340
+D Flash takes another route:
+
+24
+00:01:14,360 --> 00:01:18,690
+a small block diffusion model that produces the whole block in a single pass.
+
+25
+00:01:19,040 --> 00:01:22,180
+It also reads the large model's hidden features directly.
+
+26
+00:01:22,200 --> 00:01:25,350
+The paper reports more than a six times lossless speedup.
+
+27
+00:01:25,800 --> 00:01:29,170
+But guessing everything in parallel has a built-in flaw.
+
+28
+00:01:29,520 --> 00:01:33,990
+When it guesses the second word, it does not know what was sampled for the first.
+
+29
+00:01:34,340 --> 00:01:38,760
+Say the text could continue with, of course, or with, no problem.
+
+30
+00:01:38,780 --> 00:01:41,710
+A parallel drafter will happily produce, of problem,
+
+31
+00:01:41,860 --> 00:01:43,790
+something the large model would never say.
+
+32
+00:01:44,240 --> 00:01:48,230
+In our tiny example, half of all drafts collide like this.
+
+33
+00:01:48,580 --> 00:01:52,530
+So the further into the block you go, the faster acceptance drops.
+
+34
+00:01:52,980 --> 00:01:55,740
+DeepSeek's D Spark solves it like this:
+
+35
+00:01:55,760 --> 00:01:59,250
+keep the parallel backbone, and add a very light Markov head.
+
+36
+00:01:59,600 --> 00:02:02,900
+The head looks at one thing only, the token just sampled,
+
+37
+00:02:02,920 --> 00:02:05,390
+and adds a bias to the scores of the next one.
+
+38
+00:02:05,740 --> 00:02:10,430
+If it sampled, of, it lifts, course, and pushes down, problem.
+
+39
+00:02:10,880 --> 00:02:14,340
+This step has to run in order, so it must be tiny.
+
+40
+00:02:14,360 --> 00:02:18,090
+A huge transition table is approximated by two low-rank matrices.
+
+41
+00:02:18,540 --> 00:02:21,360
+In our small experiment, acceptance for the
+
+42
+00:02:21,380 --> 00:02:23,920
+parallel draft soon falls to around thirty percent.
+
+43
+00:02:23,940 --> 00:02:25,990
+With the head, it holds near eighty.
+
+44
+00:02:26,440 --> 00:02:30,370
+Tokens per round go from two point eight to five point two.
+
+45
+00:02:30,920 --> 00:02:34,670
+One last question: should every drafted token be verified?
+
+46
+00:02:35,020 --> 00:02:38,680
+When the server is idle, checking a few extra costs little.
+
+47
+00:02:38,700 --> 00:02:41,060
+When it is busy, checking a token that will
+
+48
+00:02:41,080 --> 00:02:44,050
+probably be rejected takes room from someone else.
+
+49
+00:02:44,580 --> 00:02:47,250
+D Spark gives each position a confidence head,
+
+50
+00:02:47,300 --> 00:02:49,250
+estimating the chance that it survives.
+
+51
+00:02:49,600 --> 00:02:53,480
+A scheduler adds the most promising tokens to the batch one by one,
+
+52
+00:02:53,500 --> 00:02:58,270
+ranked by survival probability, and stops as soon as total throughput starts to fall.
+
+53
+00:02:58,720 --> 00:03:02,840
+So predictable requests get longer checks and hard ones shorter.
+
+54
+00:03:02,860 --> 00:03:05,730
+The busier the server, the shorter everything gets.
+
+55
+00:03:06,180 --> 00:03:10,510
+D Spark is already running in the production serving of DeepSeek V4.
+
+56
+00:03:10,860 --> 00:03:14,400
+The paper reports that against the previous M T P baseline,
+
+57
+00:03:14,420 --> 00:03:20,410
+at the same total throughput, per-user generation on V4 Flash got sixty to eighty five percent faster.
+
+58
+00:03:20,960 --> 00:03:25,140
+In DeepSeek V4 point one Flash, the drafter is just three layers,
+
+59
+00:03:25,160 --> 00:03:29,830
+looks at only the last hundred and twenty eight tokens, and proposes five positions at once.
+
+60
+00:03:30,360 --> 00:03:32,000
+And it is trained separately,
+
+61
+00:03:32,020 --> 00:03:35,730
+after pre-training has finished, with the large model frozen.
+
+62
+00:03:36,180 --> 00:03:41,360
+Remember three things. Speculative decoding does not change the output distribution.
+
+63
+00:03:41,380 --> 00:03:45,840
+Parallel blocks draft fast, but the dependency between positions has to be restored.
+
+64
+00:03:45,860 --> 00:03:49,190
+And how much to verify depends on how busy the server is.
+
+65
+00:03:49,640 --> 00:03:54,180
+Here is an exercise. Make the next token depend more on earlier ones.
+
+66
+00:03:54,200 --> 00:03:57,060
+Is a head that sees only the previous token still enough?
+
+67
+00:03:57,080 --> 00:03:59,860
+Try the paper's other variant, the R N N head.

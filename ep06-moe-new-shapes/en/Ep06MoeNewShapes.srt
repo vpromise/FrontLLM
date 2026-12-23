@@ -1,0 +1,295 @@
+1
+00:00:01,400 --> 00:00:04,660
+Welcome to Frontier LLMs, Dissected.
+
+2
+00:00:04,680 --> 00:00:08,410
+This is episode six: New Shapes of MoE.
+
+3
+00:00:08,960 --> 00:00:13,000
+Last year, a mixture of experts had two hundred fifty six experts,
+
+4
+00:00:13,020 --> 00:00:15,060
+and each token activated eight.
+
+5
+00:00:15,080 --> 00:00:19,750
+This year, Kimi K three has eight hundred ninety six, and activates sixteen.
+
+6
+00:00:20,100 --> 00:00:23,020
+Experts are getting more numerous, and smaller.
+
+7
+00:00:23,040 --> 00:00:26,560
+What really changes is one ratio: total over active.
+
+8
+00:00:26,580 --> 00:00:28,950
+From thirty two, all the way to fifty six.
+
+9
+00:00:29,300 --> 00:00:34,500
+Why sparser? At the same compute, more and smaller experts hold more knowledge,
+
+10
+00:00:34,520 --> 00:00:36,430
+and divide the work more finely.
+
+11
+00:00:36,780 --> 00:00:40,820
+But activating sixteen means fetching parameters from sixteen places.
+
+12
+00:00:40,840 --> 00:00:44,030
+The expensive part is not the multiply. It is the moving.
+
+13
+00:00:44,980 --> 00:00:48,340
+K three's answer is to stop making experts work on that wide,
+
+14
+00:00:48,360 --> 00:00:49,730
+expensive residual stream.
+
+15
+00:00:50,080 --> 00:00:53,760
+First squeeze seven thousand one hundred sixty eight dimensions down to
+
+16
+00:00:53,780 --> 00:00:58,050
+two thousand forty eight, run the experts in there, then lift back up.
+
+17
+00:00:58,400 --> 00:01:01,590
+One expert drops from twenty eight kilobytes to eight,
+
+18
+00:01:01,640 --> 00:01:03,510
+three and a half times smaller.
+
+19
+00:01:03,860 --> 00:01:07,960
+On the same traffic budget, you could afford two experts before.
+
+20
+00:01:07,980 --> 00:01:09,450
+Now you can afford seven.
+
+21
+00:01:10,400 --> 00:01:15,350
+With many experts, the second problem shows up: activations blow up.
+
+22
+00:01:15,780 --> 00:01:20,560
+SwiGLU multiplies two linear layers, so its output has no upper bound.
+
+23
+00:01:20,580 --> 00:01:23,730
+In our simulation it reaches nine hundred thirty six.
+
+24
+00:01:24,160 --> 00:01:28,980
+And training now runs in F P eight, whose largest value is four hundred forty eight.
+
+25
+00:01:29,000 --> 00:01:33,090
+Only a few in a million go past it, but one is enough to make the loss spike.
+
+26
+00:01:33,440 --> 00:01:37,320
+K three swapped in a bounded gate called SiTU-GLU.
+
+27
+00:01:37,340 --> 00:01:40,650
+Each side is capped, so the product never passes one hundred.
+
+28
+00:01:41,000 --> 00:01:45,920
+Even capped, its output still correlates with SwiGLU at zero point eight five.
+
+29
+00:01:45,940 --> 00:01:48,150
+What it needed to express is still there.
+
+30
+00:01:48,500 --> 00:01:53,570
+DeepSeek V four uses something simpler: clamp the input to plus or minus ten.
+
+31
+00:01:54,520 --> 00:01:56,640
+The third problem is the annoying one:
+
+32
+00:01:56,660 --> 00:02:00,450
+with nearly a thousand experts, how do you keep them from playing favorites?
+
+33
+00:02:00,800 --> 00:02:03,620
+The old way hangs a bias on each expert.
+
+34
+00:02:03,640 --> 00:02:09,790
+Too busy, subtract a little; too idle, add a little, a fixed small step each time.
+
+35
+00:02:10,140 --> 00:02:13,080
+Make the step small, and after sixty steps the
+
+36
+00:02:13,100 --> 00:02:15,590
+hottest expert still takes seven times the average.
+
+37
+00:02:15,940 --> 00:02:19,470
+Make it big, and it catches up, but it jitters the whole way.
+
+38
+00:02:19,820 --> 00:02:22,320
+K three does not take fixed steps.
+
+39
+00:02:22,340 --> 00:02:25,520
+It works out where this batch's load sits in the distribution,
+
+40
+00:02:25,540 --> 00:02:28,030
+and moves the bias there in one shot.
+
+41
+00:02:28,380 --> 00:02:33,110
+By step five, the hottest expert is down to one point two times the average.
+
+42
+00:02:34,060 --> 00:02:36,080
+But a quantile is a global quantity,
+
+43
+00:02:36,100 --> 00:02:39,730
+and each of thousands of cards only sees its own small slice.
+
+44
+00:02:40,080 --> 00:02:43,240
+So each card reports just a histogram.
+
+45
+00:02:43,260 --> 00:02:45,970
+Sum them up, and find the quantile inside a bucket.
+
+46
+00:02:46,320 --> 00:02:50,380
+Traffic drops from hundreds of thousands of numbers to a few hundred buckets,
+
+47
+00:02:50,400 --> 00:02:53,290
+and the error is always smaller than one bucket.
+
+48
+00:02:54,240 --> 00:02:56,870
+Routing can also break training from another direction.
+
+49
+00:02:57,320 --> 00:02:59,580
+The moment the parameters update,
+
+50
+00:02:59,600 --> 00:03:04,090
+the same token can be sent to completely different experts. And the loss jumps.
+
+51
+00:03:04,440 --> 00:03:08,470
+DeepSeek computes the routing indices with the previous step's parameters,
+
+52
+00:03:08,660 --> 00:03:11,250
+while the math itself still uses the new ones.
+
+53
+00:03:11,600 --> 00:03:13,700
+That costs about twenty percent more,
+
+54
+00:03:13,720 --> 00:03:16,810
+so they switch it on only when a spike actually appears.
+
+55
+00:03:17,160 --> 00:03:22,820
+One more detail: Qwen keeps the router out of Muon, and gives it its own AdamW.
+
+56
+00:03:22,840 --> 00:03:25,310
+Routing is too sensitive to how it gets updated.
+
+57
+00:03:26,260 --> 00:03:29,650
+The last problem only shows up in multimodal models:
+
+58
+00:03:30,120 --> 00:03:32,130
+neighboring image patches look too much alike.
+
+59
+00:03:32,480 --> 00:03:35,960
+The more alike the tokens are, the more they agree on experts.
+
+60
+00:03:35,980 --> 00:03:39,930
+In our simulation, the hottest expert takes sixteen times the average.
+
+61
+00:03:40,280 --> 00:03:44,250
+MiniMax M four turns it around: inside the vision blocks,
+
+62
+00:03:44,400 --> 00:03:48,030
+experts pick tokens, instead of tokens picking experts.
+
+63
+00:03:48,380 --> 00:03:53,340
+Each expert takes a fixed number, so the ceiling on its load holds by definition.
+
+64
+00:03:53,360 --> 00:03:56,590
+And it is completely immune to how alike the tokens are.
+
+65
+00:03:56,940 --> 00:03:58,900
+The cost lands on the other side:
+
+66
+00:03:58,920 --> 00:04:03,380
+about one and a half percent of tokens are picked by nobody. Images can afford that.
+
+67
+00:04:03,400 --> 00:04:04,250
+Text cannot.
+
+68
+00:04:05,140 --> 00:04:06,880
+Remember three things.
+
+69
+00:04:06,900 --> 00:04:11,600
+Experts get more and smaller, and the bottleneck is traffic, not math.
+
+70
+00:04:11,620 --> 00:04:13,200
+Activations must have an upper bound.
+
+71
+00:04:13,220 --> 00:04:16,250
+And load should be flattened in one shot, not nudged.
+
+72
+00:04:16,700 --> 00:04:18,580
+Here is one exercise.
+
+73
+00:04:18,600 --> 00:04:22,700
+Cut the histogram from two thousand forty eight buckets down to sixteen,
+
+74
+00:04:22,720 --> 00:04:27,460
+then see how far the estimated quantile drifts, and whether the load still flattens.
